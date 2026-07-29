@@ -1,0 +1,47 @@
+# file_quiz — built-in default excludes
+#
+# Loaded automatically every run, from right next to file_quiz.py, unless
+# --no-default-excludes is passed. Edit this file to change the defaults
+# for good — no code changes needed.
+#
+# One glob pattern per line. '#' starts a comment, blank lines are ignored.
+# Patterns are matched (via fnmatch) against both the item's bare name and
+# its path relative to the quiz root, so both short names ("node_modules")
+# and path-shaped patterns ("build/*") work.
+#
+# Dotfiles and dotfolders (anything starting with ".") are skipped
+# separately by default too — pass --include-hidden to allow them.
+
+# Version control
+.git
+.hg
+.svn
+
+# Python
+__pycache__
+*.pyc
+*.pyo
+.venv
+venv
+env
+.mypy_cache
+.pytest_cache
+.tox
+.eggs
+*.egg-info
+
+# JS / Node
+node_modules
+
+# Editors / IDEs
+.idea
+.vscode
+
+# OS cruft
+.DS_Store
+Thumbs.db
+
+# Build / cache output
+.cache
+dist
+build

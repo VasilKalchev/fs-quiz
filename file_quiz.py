@@ -9,8 +9,8 @@ and flag lost files for reorganization.
 
 Usage:
     python3 file_quiz.py /path/to/root
-    python3 file_quiz.py /path/to/root -d hard
-    python3 file_quiz.py /path/to/root -e "*.log" -e node_modules --history
+    python3 file_quiz.py /path/to/root -d hard -m 6
+    python3 file_quiz.py /path/to/root -f -e "*.log" -e node_modules --history
 
 See README.md for the full rundown.
 """
@@ -48,27 +48,30 @@ except ImportError:  # pragma: no cover
 # Config
 # --------------------------------------------------------------------------
 
-DEFAULT_EXCLUDE_PATTERNS = [
-    ".git", ".hg", ".svn",
-    "__pycache__", "*.pyc", "*.pyo",
-    ".venv", "venv", "env",
-    "node_modules",
-    ".idea", ".vscode",
-    ".DS_Store", "Thumbs.db",
-    ".mypy_cache", ".pytest_cache", ".tox", ".eggs", "*.egg-info",
-    ".cache",
-    "dist", "build",
-]
+SCRIPT_DIR = Path(__file__).resolve().parent
 
-IGNORE_FILENAME = ".filequizignore"
+# Built-in default excludes now live in an editable file next to the script,
+# so they can be tweaked without touching code. This is a minimal safety-net
+# in case that file is ever missing (e.g. only file_quiz.py got copied).
+FALLBACK_EXCLUDE_PATTERNS = [".git", "__pycache__", "node_modules", ".venv", "venv"]
+
+DEFAULT_EXCLUDES_FILE = SCRIPT_DIR / "default.filequizignore"
+IGNORE_FILENAME = ".filequizignore"          # per-project override, read from the quiz root
+
+HISTORY_FILE = SCRIPT_DIR / "file_quiz_history.jsonl"
+REORG_FILE = SCRIPT_DIR / "to_reorganize.txt"
+
+DEFAULT_MAX_DEPTH = 4
+
+# Chance, at each level while descending, that the random walk stops and picks
+# something from the *current* directory instead of going deeper. Fixed —
+# depth is controlled by --max-depth, not by difficulty.
+STOP_PROB = 0.5
 
 DIFFICULTIES = {
-    # stop_prob is the chance, at each level while descending, that we stop and
-    # pick something from the *current* directory instead of going deeper.
-    # Lower stop_prob -> the walk tends to go deeper before picking.
-    "easy":   {"count": 5,  "stop_prob": 0.7},
-    "medium": {"count": 10, "stop_prob": 0.5},
-    "hard":   {"count": 10, "stop_prob": 0.3},
+    "easy":   {"count": 5,  "show_depth": True},
+    "medium": {"count": 10, "show_depth": True},
+    "hard":   {"count": 10, "show_depth": False},
 }
 
 MAX_PICK_ATTEMPTS = 60
@@ -88,15 +91,12 @@ FILE_ICONS = {
 FOLDER_ICON = "📁"
 DEFAULT_FILE_ICON = "📄"
 
-HISTORY_DIR = Path.home() / ".file_quiz"
-HISTORY_FILE = HISTORY_DIR / "history.jsonl"
-
 GRADES = [
     (95, "S", "🏆 Legendary. You ARE the filesystem."),
     (80, "A", "🌟 Excellent — you clearly know where things live."),
     (65, "B", "👍 Solid. A few stray files, nothing a cleanup won't fix."),
     (45, "C", "🤔 Room to grow. Maybe time for some folder therapy."),
-    (0,  "D", "📦 It's giving 'Downloads folder from 2019'."),
+    (0,  "D", "🌀 Certified chaos — even `find` gave up looking."),
 ]
 
 
@@ -137,12 +137,13 @@ class QuestionResult:
 # Scanning
 # --------------------------------------------------------------------------
 
-def load_ignore_file(root: Path) -> list[str]:
-    ignore_path = root / IGNORE_FILENAME
+def load_patterns_file(path: Path) -> list[str]:
+    """Read a gitignore-style file: one glob pattern per line, '#' comments,
+    blank lines ignored. Returns [] if the file doesn't exist."""
     patterns: list[str] = []
-    if ignore_path.is_file():
+    if path.is_file():
         try:
-            for line in ignore_path.read_text(errors="ignore").splitlines():
+            for line in path.read_text(errors="ignore").splitlines():
                 line = line.strip()
                 if line and not line.startswith("#"):
                     patterns.append(line)
@@ -186,7 +187,7 @@ def _list_children(path: Path, parts: tuple, patterns: list[str], include_hidden
 
 def random_walk_pick(
     root: Path, patterns: list[str], include_hidden: bool,
-    stop_prob: float, max_depth: Optional[int], rng: random.Random,
+    stop_prob: float, max_depth: Optional[int], files_only: bool, rng: random.Random,
 ) -> Optional[Candidate]:
     """Pick one item without ever touching the whole tree: starting at root,
     repeatedly list just the current directory and either stop (picking one of
@@ -203,7 +204,8 @@ def random_walk_pick(
 
     while True:
         dirs, files = _list_children(current, parts, patterns, include_hidden)
-        can_select_here = depth >= 1 and (dirs or files)
+        selectable = files if files_only else (dirs + files)
+        can_select_here = depth >= 1 and bool(selectable)
         can_descend = bool(dirs) and (max_depth is None or depth < max_depth)
 
         if not can_select_here and not can_descend:
@@ -215,7 +217,7 @@ def random_walk_pick(
             stop = can_select_here
 
         if stop:
-            name = rng.choice(dirs + files)
+            name = rng.choice(selectable)
             return Candidate(parts=parts + (name,), is_dir=name in dirs)
 
         name = rng.choice(dirs)
@@ -226,7 +228,7 @@ def random_walk_pick(
 
 def pick_candidate(
     root: Path, patterns: list[str], include_hidden: bool,
-    stop_prob: float, max_depth: Optional[int], rng: random.Random,
+    stop_prob: float, max_depth: Optional[int], files_only: bool, rng: random.Random,
     used_items: set, avoid_locations: set,
 ) -> Optional[Candidate]:
     """Retry the random walk a bounded number of times to dodge exact repeats
@@ -234,7 +236,7 @@ def pick_candidate(
     session — without ever falling back to a full scan."""
     fallback: Optional[Candidate] = None
     for _ in range(MAX_PICK_ATTEMPTS):
-        cand = random_walk_pick(root, patterns, include_hidden, stop_prob, max_depth, rng)
+        cand = random_walk_pick(root, patterns, include_hidden, stop_prob, max_depth, files_only, rng)
         if cand is None:
             continue
         if cand.parts in used_items:
@@ -315,20 +317,47 @@ def read_history(log_path: Path, root: Optional[str] = None) -> list[dict]:
 
 
 # --------------------------------------------------------------------------
+# Reorganize list — plain text, meant to be opened and edited by hand
+# --------------------------------------------------------------------------
+
+def append_reorg_entries(reorg_path: Path, root: Path, results: list["QuestionResult"]) -> int:
+    flagged = [r for r in results if r.flagged]
+    if not flagged:
+        return 0
+
+    is_new = not reorg_path.is_file()
+    reorg_path.parent.mkdir(parents=True, exist_ok=True)
+    today = datetime.now().strftime("%Y-%m-%d")
+
+    with reorg_path.open("a", encoding="utf-8") as f:
+        if is_new:
+            f.write("# file_quiz — items flagged for reorganization\n")
+            f.write("# One item per line (full path). Edit or delete lines freely\n")
+            f.write("# as you tidy things up — this file is just plain text.\n\n")
+        for r in flagged:
+            full_path = root / r.correct / r.name if r.correct else root / r.name
+            f.write(f"{full_path}  # flagged {today}, guessed \"{r.guess or '(nothing)'}\"\n")
+
+    return len(flagged)
+
+
+# --------------------------------------------------------------------------
 # UI
 # --------------------------------------------------------------------------
 
 BANNER = r"""
-[bold cyan] _       _                     _       ___   ____[/]
-[bold cyan]| |     | |                   ( )     / _ \ / __ \[/]
-[bold cyan]| |     | |__   ___ _ __ ___  |/  ___| | | | |  | |[/]
-[bold cyan]| |     | '_ \ / _ \ '__/ _ \    / __| | | | |  | |[/]
-[bold cyan]| |____ | | | |  __/ | |  __/    \__ \ |_| | |__| |[/]
-[bold cyan]|______||_| |_|\___|_|  \___|    |___/\___/ \____/[/]
+[bold yellow]              ┌─────────────────────┐[/]
+[bold yellow]              │ [dim]▭▭▭▭▭▭▭▭▭▭▭▭▭[/] │[/]
+[bold yellow]              ├─────────────────────┤[/]
+[bold yellow]              │ [dim]▭▭▭▭▭▭▭▭▭▭▭▭▭[/] │[/]
+[bold yellow]              ├─────────────────────┤[/]
+[bold yellow]              │ [dim]▭▭▭▭▭▭▭▭▭▭▭▭▭[/] │  🔍[/]
+[bold yellow]              └─────────────────────┘[/]
 """
 
 
-def print_banner(console: Console, root: Path, difficulty: str, num_questions: int) -> None:
+def print_banner(console: Console, root: Path, difficulty: str, num_questions: int,
+                  max_depth: Optional[int], files_only: bool) -> None:
     console.print(Align.center(Text.from_markup(BANNER)))
     console.print(
         Align.center(
@@ -340,17 +369,23 @@ def print_banner(console: Console, root: Path, difficulty: str, num_questions: i
     info.add_row("[bold]Root:[/]", f"[cyan]{root}[/]")
     info.add_row("[bold]Difficulty:[/]", f"[yellow]{difficulty}[/]")
     info.add_row("[bold]Questions:[/]", f"[yellow]{num_questions}[/]")
+    info.add_row("[bold]Max depth:[/]", f"[yellow]{max_depth if max_depth is not None else 'unlimited'}[/]")
+    if files_only:
+        info.add_row("[bold]Mode:[/]", "[yellow]files only[/]")
     console.print(Align.center(info))
     console.print()
 
 
-def print_question_panel(console: Console, idx: int, total: int, candidate: Candidate) -> None:
+def print_question_panel(console: Console, idx: int, total: int, candidate: Candidate, show_depth: bool) -> None:
     icon = icon_for(candidate)
     kind = "folder" if candidate.is_dir else "file"
     body = Text()
     body.append(f"{icon}  ", style="bold")
     body.append(candidate.name, style="bold white on grey23")
     body.append(f"\n\nWhere does this {kind} live, relative to the root?", style="italic")
+    if show_depth:
+        d = candidate.location_depth
+        body.append(f"\n📏 nested {d} folder{'s' if d != 1 else ''} deep", style="dim italic")
     panel = Panel(
         Align.center(body),
         title=f"[bold cyan]Question {idx}/{total}[/]",
@@ -479,8 +514,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("root", help="Root directory to quiz on")
     p.add_argument(
         "-d", "--difficulty", choices=list(DIFFICULTIES), default="medium",
-        help="easy=5 questions (tends shallower), medium=10 (default, balanced), "
-             "hard=10 (tends deeper)",
+        help="easy=5 questions, medium=10 (default) — both show a depth hint; "
+             "hard=10, no depth hint",
     )
     p.add_argument(
         "-e", "--exclude", action="append", default=[],
@@ -488,13 +523,17 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Glob pattern to exclude (name or relative path). Repeatable.",
     )
     p.add_argument(
-        "--max-depth", type=int, default=None, metavar="N",
+        "-m", "--max-depth", type=int, default=DEFAULT_MAX_DEPTH, metavar="N",
         help="Cap how many folder levels deep an answer's location can be "
-             "(root's direct children are depth 1). Unlimited by default.",
+             f"(root's direct children are depth 1). Default: {DEFAULT_MAX_DEPTH}.",
+    )
+    p.add_argument(
+        "-f", "--files-only", action="store_true",
+        help="Only ask about files, never folders",
     )
     p.add_argument(
         "--no-default-excludes", action="store_true",
-        help="Disable the built-in exclude list (.git, node_modules, __pycache__, ...)",
+        help=f"Skip the built-in exclude file ({DEFAULT_EXCLUDES_FILE.name}, next to the script)",
     )
     p.add_argument(
         "--include-hidden", action="store_true",
@@ -502,7 +541,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--log-file", type=str, default=str(HISTORY_FILE),
-        help=f"Where to keep the score log (default: {HISTORY_FILE})",
+        help=f"Where to keep the score log (default: {HISTORY_FILE.name}, next to the script)",
+    )
+    p.add_argument(
+        "--reorg-file", type=str, default=str(REORG_FILE),
+        help=f"Where to keep the reorganize list (default: {REORG_FILE.name}, next to the script)",
     )
     p.add_argument("--seed", type=int, default=None, help="Random seed, for reproducible quizzes")
     p.add_argument(
@@ -518,6 +561,7 @@ def main(argv=None) -> int:
 
     root = Path(args.root).expanduser().resolve()
     log_path = Path(args.log_file).expanduser()
+    reorg_path = Path(args.reorg_file).expanduser()
 
     if args.history:
         print_history_table(console, read_history(log_path, str(root)), str(root))
@@ -531,16 +575,19 @@ def main(argv=None) -> int:
         console.print("[bold red]Error:[/] --max-depth must be at least 1.")
         return 1
 
-    patterns = [] if args.no_default_excludes else list(DEFAULT_EXCLUDE_PATTERNS)
-    patterns += load_ignore_file(root)
+    patterns: list[str] = []
+    if not args.no_default_excludes:
+        file_defaults = load_patterns_file(DEFAULT_EXCLUDES_FILE)
+        patterns += file_defaults if file_defaults else FALLBACK_EXCLUDE_PATTERNS
+    patterns += load_patterns_file(root / IGNORE_FILENAME)
     patterns += args.exclude
 
     diff_cfg = DIFFICULTIES[args.difficulty]
     num_questions = diff_cfg["count"]
-    stop_prob = diff_cfg["stop_prob"]
+    show_depth = diff_cfg["show_depth"]
 
     rng = random.Random(args.seed)
-    print_banner(console, root, args.difficulty, num_questions)
+    print_banner(console, root, args.difficulty, num_questions, args.max_depth, args.files_only)
 
     results: list[QuestionResult] = []
     used_items: set = set()
@@ -548,7 +595,7 @@ def main(argv=None) -> int:
     try:
         for i in range(1, num_questions + 1):
             candidate = pick_candidate(
-                root, patterns, args.include_hidden, stop_prob, args.max_depth,
+                root, patterns, args.include_hidden, STOP_PROB, args.max_depth, args.files_only,
                 rng, used_items, avoid_locations,
             )
             if candidate is None:
@@ -565,7 +612,7 @@ def main(argv=None) -> int:
             used_items.add(candidate.parts)
             avoid_locations.add(candidate.location_parts)
 
-            print_question_panel(console, i, num_questions, candidate)
+            print_question_panel(console, i, num_questions, candidate, show_depth)
             raw_guess = prompt_for_path(root)
             guess_parts = normalize_guess(raw_guess)
             actual_parts = candidate.location_parts
@@ -601,13 +648,19 @@ def main(argv=None) -> int:
         "timestamp": datetime.now().isoformat(timespec="seconds"),
         "root": str(root),
         "difficulty": args.difficulty,
+        "max_depth": args.max_depth,
+        "files_only": args.files_only,
         "num_questions": len(results),
         "total_score": sum(r.score for r in results),
         "max_score": len(results) * 100,
         "results": [r.__dict__ for r in results],
     }
     append_history(log_path, record)
-    console.print(f"\n[dim]Score saved to {log_path}[/]")
+    console.print(f"[dim]Score saved to {log_path}[/]")
+
+    flagged_count = append_reorg_entries(reorg_path, root, results)
+    if flagged_count:
+        console.print(f"[dim]{flagged_count} item(s) added to {reorg_path}[/]")
 
     return 0
 

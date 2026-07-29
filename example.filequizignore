@@ -1,0 +1,24 @@
+# Example .filequizignore
+#
+# Copy this file to the root of the tree you want to quiz on and rename it
+# to ".filequizignore" (note the leading dot). file_quiz picks it up
+# automatically and adds these patterns on top of its own built-in defaults
+# (default.filequizignore, next to the script) — handy for excludes that
+# only make sense for this particular project.
+#
+# One glob pattern per line. '#' starts a comment. Patterns are matched
+# against both the item's bare name and its path relative to the quiz root,
+# so both short names and path-shaped patterns work.
+
+# Ignore a specific folder anywhere in the tree
+old_backups
+
+# Ignore by extension
+*.bak
+*.tmp
+
+# Ignore a path-shaped pattern (relative to the root)
+assets/vendor/*
+
+# Ignore a single top-level folder
+scratch
