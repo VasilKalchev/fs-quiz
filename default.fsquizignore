@@ -1,8 +1,8 @@
-# fs-quiz — built-in default excludes
+# fs-quiz - built-in default excludes
 #
 # Loaded automatically every run, from right next to fs_quiz.py, unless
 # --no-default-excludes is passed. Edit this file to change the defaults
-# for good — no code changes needed.
+# for good - no code changes needed.
 #
 # One glob pattern per line. '#' starts a comment, blank lines are ignored.
 # Patterns are matched (via fnmatch) against both the item's bare name and
@@ -10,9 +10,9 @@
 # and path-shaped patterns ("build/*") work.
 #
 # Dotfiles and dotfolders (anything starting with ".") are skipped
-# separately by default too — pass --include-hidden to allow them.
+# separately by default too - pass --include-hidden to allow them.
 #
-# For personal, machine-specific excludes, use user.fsquizignore instead —
+# For personal, machine-specific excludes, use user.fsquizignore instead:
 # it's loaded automatically too, but won't get overwritten if you update
 # this file.
 

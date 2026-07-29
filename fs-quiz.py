@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-fs-quiz — "Where's That File?"
+fs-quiz - "Where's That File?"
 
 A terminal quiz game that picks a random file or folder from a directory
-tree on your computer and asks you where it lives. Tab-complete your
-answer, get a colorized diff against the real path, rack up points,
-and flag lost files for reorganization.
+tree on your computer and asks you where it lives. Type your answer, get
+a colorized diff against the real path, rack up points, and flag lost
+files for reorganization.
 
 Usage:
     python3 fs-quiz.py /path/to/root
@@ -22,7 +22,7 @@ import json
 import os
 import random
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -34,14 +34,6 @@ from rich.text import Text
 from rich.align import Align
 from rich import box
 from rich.rule import Rule
-
-try:
-    from prompt_toolkit import PromptSession
-    from prompt_toolkit.completion import PathCompleter
-    from prompt_toolkit.styles import Style as PTStyle
-    _HAS_PROMPT_TOOLKIT = True
-except ImportError:  # pragma: no cover
-    _HAS_PROMPT_TOOLKIT = False
 
 
 # --------------------------------------------------------------------------
@@ -65,7 +57,7 @@ REORG_FILE = SCRIPT_DIR / "fs-quiz-reorganize.txt"
 DEFAULT_MAX_DEPTH = 4
 
 # Chance, at each level while descending, that the random walk stops and picks
-# something from the *current* directory instead of going deeper. Fixed —
+# something from the *current* directory instead of going deeper. Fixed:
 # depth is controlled by --max-depth, not by difficulty.
 STOP_PROB = 0.5
 
@@ -82,10 +74,10 @@ DEFAULT_FILE_ICON = "📄"
 
 GRADES = [
     (95, "S", "🏆 Legendary. You ARE the filesystem."),
-    (80, "A", "🌟 Excellent — you clearly know where things live."),
+    (80, "A", "🌟 Excellent - you clearly know where things live."),
     (65, "B", "👍 Solid. A few stray files, nothing a cleanup won't fix."),
     (45, "C", "🤔 Room to grow. Maybe time for some folder therapy."),
-    (0,  "D", "🌀 Certified chaos — even `find` gave up looking."),
+    (0,  "D", "🌀 Certified chaos - even `find` gave up looking."),
 ]
 
 
@@ -104,7 +96,7 @@ class Candidate:
 
     @property
     def location_parts(self) -> tuple:
-        """The parent directory path relative to root — this is the answer."""
+        """The parent directory path relative to root - this is the answer."""
         return self.parts[:-1]
 
     @property
@@ -151,7 +143,7 @@ def is_excluded(name: str, rel_posix: str, patterns: list[str], include_hidden: 
 
 
 def _list_children(path: Path, parts: tuple, patterns: list[str], include_hidden: bool) -> tuple[list[str], list[str]]:
-    """One shallow directory listing — the only filesystem work each step of the
+    """One shallow directory listing - the only filesystem work each step of the
     random walk does. Never recurses, never touches siblings' subtrees."""
     dirs: list[str] = []
     files: list[str] = []
@@ -183,7 +175,7 @@ def random_walk_pick(
     its entries) or descend into a uniformly-random subdirectory. This keeps
     big flat directories from dominating the pool the way a full-tree, every-
     file-is-equal sample would, and costs only a handful of directory listings
-    per question — not a walk of the entire tree.
+    per question - not a walk of the entire tree.
 
     Root's own children are never selectable (depth must be >= 1). Returns
     None on a structural dead end (nothing left to pick or descend into)."""
@@ -222,7 +214,7 @@ def pick_candidate(
 ) -> Optional[Candidate]:
     """Retry the random walk a bounded number of times to dodge exact repeats
     and, where possible, items whose location was already asked about this
-    session — without ever falling back to a full scan."""
+    session - without ever falling back to a full scan."""
     fallback: Optional[Candidate] = None
     for _ in range(MAX_PICK_ATTEMPTS):
         cand = random_walk_pick(root, patterns, include_hidden, stop_prob, max_depth, files_only, rng)
@@ -299,7 +291,7 @@ def read_history(log_path: Path, root: Optional[str] = None) -> list[dict]:
 
 
 # --------------------------------------------------------------------------
-# Reorganize list — plain text, meant to be opened and edited by hand
+# Reorganize list - plain text, meant to be opened and edited by hand
 # --------------------------------------------------------------------------
 
 def append_reorg_entries(reorg_path: Path, root: Path, results: list["QuestionResult"]) -> int:
@@ -313,9 +305,9 @@ def append_reorg_entries(reorg_path: Path, root: Path, results: list["QuestionRe
 
     with reorg_path.open("a", encoding="utf-8") as f:
         if is_new:
-            f.write("# fs-quiz — items flagged for reorganization\n")
+            f.write("# fs-quiz - items flagged for reorganization\n")
             f.write("# One item per line (full path). Edit or delete lines freely\n")
-            f.write("# as you tidy things up — this file is just plain text.\n\n")
+            f.write("# as you tidy things up - this file is just plain text.\n\n")
         for r in flagged:
             full_path = root / r.correct / r.name if r.correct else root / r.name
             f.write(f"{full_path}  # flagged {today}, guessed \"{r.guess or '(nothing)'}\"\n")
@@ -331,7 +323,7 @@ def print_banner(console: Console, root: Path, difficulty: str, num_questions: i
                   max_depth: Optional[int], files_only: bool) -> None:
     console.print(
         Align.center(
-            Text("W H E R E ' S   T H A T   F I L E ?", style="bold white on dark_magenta")
+            Text("W H E R E ' S   T H A T   F I L E ? 🕵️", style="bold white on dark_magenta")
         )
     )
     console.print()
@@ -346,12 +338,17 @@ def print_banner(console: Console, root: Path, difficulty: str, num_questions: i
     console.print()
 
 
-def print_question_panel(console: Console, idx: int, total: int, candidate: Candidate, show_depth: bool) -> None:
+def print_question_panel(console: Console, idx: int, total: int, candidate: Candidate,
+                          root: Path, show_depth: bool) -> None:
     kind = "folder" if candidate.is_dir else "file"
 
     body = Text()
     body.append(f"Where is that {kind}?", style="italic")
     body.append("\n\n")
+
+    root_str = str(root)
+    body.append(root_str, style="cyan")
+    body.append("/", style="dim")
 
     if show_depth:
         for _ in range(candidate.location_depth):
@@ -369,14 +366,8 @@ def print_question_panel(console: Console, idx: int, total: int, candidate: Cand
     console.print(panel)
 
 
-def prompt_for_path(root: Path) -> str:
-    if _HAS_PROMPT_TOOLKIT:
-        completer = PathCompleter(only_directories=True, get_paths=lambda: [str(root)])
-        style = PTStyle.from_dict({"": "fg:#00ffaa"})
-        session = PromptSession(completer=completer, style=style)
-        return session.prompt("📂 your answer (Tab to autocomplete) > ")
-    else:  # pragma: no cover - fallback if prompt_toolkit missing
-        return input("📂 your answer > ")
+def prompt_for_path() -> str:
+    return input("📂 your answer > ")
 
 
 def print_result_panel(console: Console, result: QuestionResult, comparison: Text) -> None:
@@ -487,7 +478,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("root", help="Root directory to quiz on")
     p.add_argument(
         "-d", "--difficulty", choices=list(DIFFICULTIES), default="medium",
-        help="easy=5 questions, medium=10 (default) — both show a depth hint; "
+        help="easy=5 questions, medium=10 (default) - both show a depth hint; "
              "hard=10, no depth hint",
     )
     p.add_argument(
@@ -576,18 +567,18 @@ def main(argv=None) -> int:
                 if i == 1:
                     console.print(
                         "[bold red]No eligible files or folders found.[/] "
-                        "(Everything might be excluded, the tree may be too shallow — "
-                        "items directly under root don't count — or --max-depth is too low.)"
+                        "(Everything might be excluded, the tree may be too shallow - "
+                        "items directly under root don't count - or --max-depth is too low.)"
                     )
                     return 1
-                console.print("[yellow]Ran out of new items to ask about — wrapping up early.[/]")
+                console.print("[yellow]Ran out of new items to ask about - wrapping up early.[/]")
                 break
 
             used_items.add(candidate.parts)
             avoid_locations.add(candidate.location_parts)
 
-            print_question_panel(console, i, num_questions, candidate, show_depth)
-            raw_guess = prompt_for_path(root)
+            print_question_panel(console, i, num_questions, candidate, root, show_depth)
+            raw_guess = prompt_for_path()
             guess_parts = normalize_guess(raw_guess)
             actual_parts = candidate.location_parts
 
@@ -610,7 +601,7 @@ def main(argv=None) -> int:
             results.append(result)
             console.print()
     except (KeyboardInterrupt, EOFError):
-        console.print("\n[yellow]Quiz cut short — tallying what we've got...[/]")
+        console.print("\n[yellow]Quiz cut short - tallying what we've got...[/]")
 
     if not results:
         console.print("[dim]No questions answered. See you next time![/]")
