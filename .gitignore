@@ -1,6 +1,7 @@
 # Project specific
 to_reorganize.txt
-file_quiz_history.jsonl
+user.fsquizignore
+fs_quiz_history.jsonl
 
 
 # Byte-compiled / optimized / DLL files

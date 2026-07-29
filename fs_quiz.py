@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-file_quiz.py — "Where's That File?"
+fs-quiz — "Where's That File?"
 
 A terminal quiz game that picks a random file or folder from a directory
 tree on your computer and asks you where it lives. Tab-complete your
@@ -8,9 +8,9 @@ answer, get a colorized diff against the real path, rack up points,
 and flag lost files for reorganization.
 
 Usage:
-    python3 file_quiz.py /path/to/root
-    python3 file_quiz.py /path/to/root -d hard -m 6
-    python3 file_quiz.py /path/to/root -f -e "*.log" -e node_modules --history
+    python3 fs_quiz.py /path/to/root
+    python3 fs_quiz.py /path/to/root -d hard -m 6
+    python3 fs_quiz.py /path/to/root -f -e "*.log" -e node_modules --history
 
 See README.md for the full rundown.
 """
@@ -50,16 +50,17 @@ except ImportError:  # pragma: no cover
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 
-# Built-in default excludes now live in an editable file next to the script,
-# so they can be tweaked without touching code. This is a minimal safety-net
-# in case that file is ever missing (e.g. only file_quiz.py got copied).
+# Built-in default excludes live in an editable file next to the script, so
+# they can be tweaked without touching code. This is a minimal safety-net in
+# case that file is ever missing (e.g. only fs_quiz.py got copied).
 FALLBACK_EXCLUDE_PATTERNS = [".git", "__pycache__", "node_modules", ".venv", "venv"]
 
-DEFAULT_EXCLUDES_FILE = SCRIPT_DIR / "default.filequizignore"
-IGNORE_FILENAME = ".filequizignore"          # per-project override, read from the quiz root
+DEFAULT_EXCLUDES_FILE = SCRIPT_DIR / "default.fsquizignore"
+USER_EXCLUDES_FILE = SCRIPT_DIR / "user.fsquizignore"   # personal, machine-specific excludes
+IGNORE_FILENAME = ".fsquizignore"                        # per-project override, read from the quiz root
 
-HISTORY_FILE = SCRIPT_DIR / "file_quiz_history.jsonl"
-REORG_FILE = SCRIPT_DIR / "to_reorganize.txt"
+HISTORY_FILE = SCRIPT_DIR / "fs_quiz_history.jsonl"
+REORG_FILE = SCRIPT_DIR / "fs_quiz_reorganize.txt"
 
 DEFAULT_MAX_DEPTH = 4
 
@@ -331,7 +332,7 @@ def append_reorg_entries(reorg_path: Path, root: Path, results: list["QuestionRe
 
     with reorg_path.open("a", encoding="utf-8") as f:
         if is_new:
-            f.write("# file_quiz — items flagged for reorganization\n")
+            f.write("# fs-quiz — items flagged for reorganization\n")
             f.write("# One item per line (full path). Edit or delete lines freely\n")
             f.write("# as you tidy things up — this file is just plain text.\n\n")
         for r in flagged:
@@ -378,14 +379,18 @@ def print_banner(console: Console, root: Path, difficulty: str, num_questions: i
 
 def print_question_panel(console: Console, idx: int, total: int, candidate: Candidate, show_depth: bool) -> None:
     icon = icon_for(candidate)
-    kind = "folder" if candidate.is_dir else "file"
+
     body = Text()
-    body.append(f"{icon}  ", style="bold")
-    body.append(candidate.name, style="bold white on grey23")
-    body.append(f"\n\nWhere does this {kind} live, relative to the root?", style="italic")
+    body.append("Where is that file/folder?", style="italic")
+    body.append("\n\n")
+
     if show_depth:
-        d = candidate.location_depth
-        body.append(f"\n📏 nested {d} folder{'s' if d != 1 else ''} deep", style="dim italic")
+        for _ in range(candidate.location_depth):
+            body.append("?", style="bold dim")
+            body.append("/", style="dim")
+    body.append(f"{icon} ", style="bold")
+    body.append(candidate.name, style="bold white on grey23")
+
     panel = Panel(
         Align.center(body),
         title=f"[bold cyan]Question {idx}/{total}[/]",
@@ -508,7 +513,7 @@ def print_history_table(console: Console, records: list[dict], root: str) -> Non
 
 def build_arg_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="file_quiz.py",
+        prog="fs_quiz.py",
         description="A quiz game: guess where a random file or folder lives.",
     )
     p.add_argument("root", help="Root directory to quiz on")
@@ -533,7 +538,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--no-default-excludes", action="store_true",
-        help=f"Skip the built-in exclude file ({DEFAULT_EXCLUDES_FILE.name}, next to the script)",
+        help=f"Skip {DEFAULT_EXCLUDES_FILE.name} and {USER_EXCLUDES_FILE.name} (both next to the script)",
     )
     p.add_argument(
         "--include-hidden", action="store_true",
@@ -579,6 +584,7 @@ def main(argv=None) -> int:
     if not args.no_default_excludes:
         file_defaults = load_patterns_file(DEFAULT_EXCLUDES_FILE)
         patterns += file_defaults if file_defaults else FALLBACK_EXCLUDE_PATTERNS
+        patterns += load_patterns_file(USER_EXCLUDES_FILE)
     patterns += load_patterns_file(root / IGNORE_FILENAME)
     patterns += args.exclude
 

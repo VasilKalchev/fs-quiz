@@ -1,6 +1,6 @@
-# file_quiz — built-in default excludes
+# fs-quiz — built-in default excludes
 #
-# Loaded automatically every run, from right next to file_quiz.py, unless
+# Loaded automatically every run, from right next to fs_quiz.py, unless
 # --no-default-excludes is passed. Edit this file to change the defaults
 # for good — no code changes needed.
 #
@@ -11,6 +11,10 @@
 #
 # Dotfiles and dotfolders (anything starting with ".") are skipped
 # separately by default too — pass --include-hidden to allow them.
+#
+# For personal, machine-specific excludes, use user.fsquizignore instead —
+# it's loaded automatically too, but won't get overwritten if you update
+# this file.
 
 # Version control
 .git
