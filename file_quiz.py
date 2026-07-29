@@ -63,10 +63,15 @@ DEFAULT_EXCLUDE_PATTERNS = [
 IGNORE_FILENAME = ".filequizignore"
 
 DIFFICULTIES = {
-    "easy":   {"count": 5,  "depth_bias": -1},
-    "medium": {"count": 10, "depth_bias": 0},
-    "hard":   {"count": 10, "depth_bias": 1},
+    # stop_prob is the chance, at each level while descending, that we stop and
+    # pick something from the *current* directory instead of going deeper.
+    # Lower stop_prob -> the walk tends to go deeper before picking.
+    "easy":   {"count": 5,  "stop_prob": 0.7},
+    "medium": {"count": 10, "stop_prob": 0.5},
+    "hard":   {"count": 10, "stop_prob": 0.3},
 }
+
+MAX_PICK_ATTEMPTS = 60
 
 FILE_ICONS = {
     ".py": "🐍", ".js": "📜", ".ts": "📜", ".java": "☕", ".c": "⚙️", ".cpp": "⚙️",
@@ -155,61 +160,90 @@ def is_excluded(name: str, rel_posix: str, patterns: list[str], include_hidden: 
     return False
 
 
-def scan_tree(root: Path, patterns: list[str], include_hidden: bool) -> list[Candidate]:
-    """Walk the tree under root, returning candidates whose location is not root itself
-    (i.e. at least one directory level below root)."""
-    candidates: list[Candidate] = []
-
-    for dirpath, dirnames, filenames in os.walk(root, topdown=True):
-        dirnames.sort()
-        cur = Path(dirpath)
-        rel_cur = cur.relative_to(root)
-        cur_parts = () if rel_cur == Path(".") else rel_cur.parts
-
-        # Prune excluded subdirectories in-place so os.walk doesn't descend into them.
-        kept = []
-        for d in dirnames:
-            rel_posix = "/".join(cur_parts + (d,))
-            if is_excluded(d, rel_posix, patterns, include_hidden):
-                continue
-            kept.append(d)
-            if cur_parts:  # depth >= 1 means this dir's location is not root
-                candidates.append(Candidate(parts=cur_parts + (d,), is_dir=True))
-        dirnames[:] = kept
-
-        if cur_parts:  # only files whose parent isn't root itself
-            for f in filenames:
-                rel_posix = "/".join(cur_parts + (f,))
-                if is_excluded(f, rel_posix, patterns, include_hidden):
+def _list_children(path: Path, parts: tuple, patterns: list[str], include_hidden: bool) -> tuple[list[str], list[str]]:
+    """One shallow directory listing — the only filesystem work each step of the
+    random walk does. Never recurses, never touches siblings' subtrees."""
+    dirs: list[str] = []
+    files: list[str] = []
+    try:
+        with os.scandir(path) as it:
+            for entry in it:
+                name = entry.name
+                rel_posix = "/".join(parts + (name,))
+                if is_excluded(name, rel_posix, patterns, include_hidden):
                     continue
-                candidates.append(Candidate(parts=cur_parts + (f,), is_dir=False))
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        dirs.append(name)
+                    elif entry.is_file(follow_symlinks=False):
+                        files.append(name)
+                except OSError:
+                    continue
+    except (PermissionError, FileNotFoundError, NotADirectoryError):
+        pass
+    return dirs, files
 
-    return candidates
+
+def random_walk_pick(
+    root: Path, patterns: list[str], include_hidden: bool,
+    stop_prob: float, max_depth: Optional[int], rng: random.Random,
+) -> Optional[Candidate]:
+    """Pick one item without ever touching the whole tree: starting at root,
+    repeatedly list just the current directory and either stop (picking one of
+    its entries) or descend into a uniformly-random subdirectory. This keeps
+    big flat directories from dominating the pool the way a full-tree, every-
+    file-is-equal sample would, and costs only a handful of directory listings
+    per question — not a walk of the entire tree.
+
+    Root's own children are never selectable (depth must be >= 1). Returns
+    None on a structural dead end (nothing left to pick or descend into)."""
+    parts: tuple = ()
+    current = root
+    depth = 0
+
+    while True:
+        dirs, files = _list_children(current, parts, patterns, include_hidden)
+        can_select_here = depth >= 1 and (dirs or files)
+        can_descend = bool(dirs) and (max_depth is None or depth < max_depth)
+
+        if not can_select_here and not can_descend:
+            return None
+
+        if can_select_here and can_descend:
+            stop = rng.random() < stop_prob
+        else:
+            stop = can_select_here
+
+        if stop:
+            name = rng.choice(dirs + files)
+            return Candidate(parts=parts + (name,), is_dir=name in dirs)
+
+        name = rng.choice(dirs)
+        current = current / name
+        parts = parts + (name,)
+        depth += 1
 
 
-def weighted_sample(candidates: list[Candidate], depth_bias: int, k: int, rng: random.Random) -> list[Candidate]:
-    """Sample k candidates without replacement, biasing towards shallow (-1),
-    uniform (0), or deep (+1) answer locations."""
-    pool = list(candidates)
-    if depth_bias < 0:
-        weights = [1.0 / d.location_depth for d in pool]
-    elif depth_bias > 0:
-        weights = [float(d.location_depth) for d in pool]
-    else:
-        weights = [1.0 for _ in pool]
-
-    result = []
-    for _ in range(min(k, len(pool))):
-        total = sum(weights)
-        r = rng.uniform(0, total)
-        upto = 0.0
-        for i, w in enumerate(weights):
-            upto += w
-            if upto >= r:
-                result.append(pool.pop(i))
-                weights.pop(i)
-                break
-    return result
+def pick_candidate(
+    root: Path, patterns: list[str], include_hidden: bool,
+    stop_prob: float, max_depth: Optional[int], rng: random.Random,
+    used_items: set, avoid_locations: set,
+) -> Optional[Candidate]:
+    """Retry the random walk a bounded number of times to dodge exact repeats
+    and, where possible, items whose location was already asked about this
+    session — without ever falling back to a full scan."""
+    fallback: Optional[Candidate] = None
+    for _ in range(MAX_PICK_ATTEMPTS):
+        cand = random_walk_pick(root, patterns, include_hidden, stop_prob, max_depth, rng)
+        if cand is None:
+            continue
+        if cand.parts in used_items:
+            continue
+        if fallback is None:
+            fallback = cand
+        if cand.location_parts not in avoid_locations:
+            return cand
+    return fallback
 
 
 # --------------------------------------------------------------------------
@@ -445,12 +479,18 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("root", help="Root directory to quiz on")
     p.add_argument(
         "-d", "--difficulty", choices=list(DIFFICULTIES), default="medium",
-        help="easy=5 questions (shallower items), medium=10 (default), hard=10 (deeper items)",
+        help="easy=5 questions (tends shallower), medium=10 (default, balanced), "
+             "hard=10 (tends deeper)",
     )
     p.add_argument(
         "-e", "--exclude", action="append", default=[],
         metavar="PATTERN",
         help="Glob pattern to exclude (name or relative path). Repeatable.",
+    )
+    p.add_argument(
+        "--max-depth", type=int, default=None, metavar="N",
+        help="Cap how many folder levels deep an answer's location can be "
+             "(root's direct children are depth 1). Unlimited by default.",
     )
     p.add_argument(
         "--no-default-excludes", action="store_true",
@@ -487,39 +527,44 @@ def main(argv=None) -> int:
         console.print(f"[bold red]Error:[/] '{root}' is not a directory.")
         return 1
 
+    if args.max_depth is not None and args.max_depth < 1:
+        console.print("[bold red]Error:[/] --max-depth must be at least 1.")
+        return 1
+
     patterns = [] if args.no_default_excludes else list(DEFAULT_EXCLUDE_PATTERNS)
     patterns += load_ignore_file(root)
     patterns += args.exclude
 
     diff_cfg = DIFFICULTIES[args.difficulty]
     num_questions = diff_cfg["count"]
-
-    with console.status("[bold cyan]Scanning filesystem...[/]", spinner="dots"):
-        candidates = scan_tree(root, patterns, args.include_hidden)
-
-    if not candidates:
-        console.print(
-            "[bold red]No eligible files or folders found.[/] "
-            "(Everything might be excluded, or the tree is too shallow — "
-            "remember items directly under root don't count.)"
-        )
-        return 1
-
-    if len(candidates) < num_questions:
-        console.print(
-            f"[yellow]Only {len(candidates)} eligible item(s) found; "
-            f"asking {len(candidates)} question(s) instead of {num_questions}.[/]"
-        )
-        num_questions = len(candidates)
+    stop_prob = diff_cfg["stop_prob"]
 
     rng = random.Random(args.seed)
-    chosen = weighted_sample(candidates, diff_cfg["depth_bias"], num_questions, rng)
-
     print_banner(console, root, args.difficulty, num_questions)
 
     results: list[QuestionResult] = []
+    used_items: set = set()
+    avoid_locations: set = set()
     try:
-        for i, candidate in enumerate(chosen, 1):
+        for i in range(1, num_questions + 1):
+            candidate = pick_candidate(
+                root, patterns, args.include_hidden, stop_prob, args.max_depth,
+                rng, used_items, avoid_locations,
+            )
+            if candidate is None:
+                if i == 1:
+                    console.print(
+                        "[bold red]No eligible files or folders found.[/] "
+                        "(Everything might be excluded, the tree may be too shallow — "
+                        "items directly under root don't count — or --max-depth is too low.)"
+                    )
+                    return 1
+                console.print("[yellow]Ran out of new items to ask about — wrapping up early.[/]")
+                break
+
+            used_items.add(candidate.parts)
+            avoid_locations.add(candidate.location_parts)
+
             print_question_panel(console, i, num_questions, candidate)
             raw_guess = prompt_for_path(root)
             guess_parts = normalize_guess(raw_guess)

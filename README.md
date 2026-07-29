@@ -1,4 +1,4 @@
-# 🕵️ Where's That File?
+# Where's That File?
 
 A terminal quiz game. It picks a random file or folder somewhere under a
 directory tree on your computer, shows you the name, and asks you to type
@@ -20,11 +20,21 @@ Needs Python 3.9+. Works on Linux (primary target) and macOS/Windows
 python3 file_quiz.py /path/to/some/directory
 ```
 
-That's it — it'll scan the tree, pick 10 items (medium difficulty, the
-default), and start quizzing you one at a time. Type the folder path where
-each item lives, relative to the root you gave it, and press **Tab** to
-autocomplete. Items sitting directly under the root are never asked about,
-since their location would be trivial.
+That's it — it picks 10 items (medium difficulty, the default) and starts
+quizzing you one at a time. Type the folder path where each item lives,
+relative to the root you gave it, and press **Tab** to autocomplete. Items
+sitting directly under the root are never asked about, since their location
+would be trivial.
+
+There's no upfront scan of the whole tree — each question is found by
+randomly walking down from the root (list a directory, either stop there or
+descend into a random subdirectory, repeat), so it starts instantly and stays
+fast even on trees with tens of thousands of directories. It also means a
+single huge, flat folder won't dominate the quiz the way it would if every
+file were tossed into one big pool and sampled uniformly — each directory
+gets a fair shot regardless of how many files it holds. Within a session the
+game also avoids repeating the exact same item or (where it can) the same
+folder twice.
 
 ### Difficulty
 
@@ -33,6 +43,16 @@ python3 file_quiz.py ~/projects -d easy     # 5 questions, favors shallower item
 python3 file_quiz.py ~/projects -d medium   # 10 questions, no bias (default)
 python3 file_quiz.py ~/projects -d hard     # 10 questions, favors deeply-nested items
 ```
+
+### Limiting depth
+
+```bash
+python3 file_quiz.py ~/projects --max-depth 3
+```
+
+Caps how many folder levels deep an answer's location can be (the root's
+direct children are depth 1). Handy for very deep trees, or to keep the quiz
+focused on the upper structure of a project. Unlimited by default.
 
 ### Excluding stuff
 
@@ -85,7 +105,8 @@ python3 file_quiz.py ~/projects --seed 42
 
 ```
 usage: file_quiz.py [-h] [-d {easy,medium,hard}] [-e PATTERN]
-                     [--no-default-excludes] [--include-hidden]
-                     [--log-file LOG_FILE] [--seed SEED] [--history]
+                     [--max-depth N] [--no-default-excludes]
+                     [--include-hidden] [--log-file LOG_FILE] [--seed SEED]
+                     [--history]
                      root
 ```
