@@ -8,9 +8,9 @@ answer, get a colorized diff against the real path, rack up points,
 and flag lost files for reorganization.
 
 Usage:
-    python3 fs_quiz.py /path/to/root
-    python3 fs_quiz.py /path/to/root -d hard -m 6
-    python3 fs_quiz.py /path/to/root -f -e "*.log" -e node_modules --history
+    python3 fs-quiz.py /path/to/root
+    python3 fs-quiz.py /path/to/root -d hard -m 6
+    python3 fs-quiz.py /path/to/root -f -e "*.log" -e node_modules --history
 
 See README.md for the full rundown.
 """
@@ -52,15 +52,15 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 
 # Built-in default excludes live in an editable file next to the script, so
 # they can be tweaked without touching code. This is a minimal safety-net in
-# case that file is ever missing (e.g. only fs_quiz.py got copied).
+# case that file is ever missing (e.g. only fs-quiz.py got copied).
 FALLBACK_EXCLUDE_PATTERNS = [".git", "__pycache__", "node_modules", ".venv", "venv"]
 
 DEFAULT_EXCLUDES_FILE = SCRIPT_DIR / "default.fsquizignore"
 USER_EXCLUDES_FILE = SCRIPT_DIR / "user.fsquizignore"   # personal, machine-specific excludes
 IGNORE_FILENAME = ".fsquizignore"                        # per-project override, read from the quiz root
 
-HISTORY_FILE = SCRIPT_DIR / "fs_quiz_history.jsonl"
-REORG_FILE = SCRIPT_DIR / "fs_quiz_reorganize.txt"
+HISTORY_FILE = SCRIPT_DIR / "fs-quiz-history.jsonl"
+REORG_FILE = SCRIPT_DIR / "fs-quiz-reorganize.txt"
 
 DEFAULT_MAX_DEPTH = 4
 
@@ -77,18 +77,6 @@ DIFFICULTIES = {
 
 MAX_PICK_ATTEMPTS = 60
 
-FILE_ICONS = {
-    ".py": "🐍", ".js": "📜", ".ts": "📜", ".java": "☕", ".c": "⚙️", ".cpp": "⚙️",
-    ".jpg": "🖼️", ".jpeg": "🖼️", ".png": "🖼️", ".gif": "🖼️", ".svg": "🖼️",
-    ".mp3": "🎵", ".wav": "🎵", ".flac": "🎵",
-    ".mp4": "🎬", ".mov": "🎬", ".mkv": "🎬",
-    ".txt": "📝", ".md": "📝",
-    ".pdf": "📕", ".doc": "📘", ".docx": "📘",
-    ".xls": "📗", ".xlsx": "📗", ".csv": "📊",
-    ".zip": "🗜️", ".tar": "🗜️", ".gz": "🗜️", ".rar": "🗜️",
-    ".json": "🧾", ".yaml": "🧾", ".yml": "🧾", ".xml": "🧾",
-    ".sh": "🐚", ".exe": "🧩",
-}
 FOLDER_ICON = "📁"
 DEFAULT_FILE_ICON = "📄"
 
@@ -282,13 +270,6 @@ def score_for(matched: int, total: int) -> int:
     return round(100 * matched / total)
 
 
-def icon_for(candidate: Candidate) -> str:
-    if candidate.is_dir:
-        return FOLDER_ICON
-    ext = Path(candidate.name).suffix.lower()
-    return FILE_ICONS.get(ext, DEFAULT_FILE_ICON)
-
-
 # --------------------------------------------------------------------------
 # History log
 # --------------------------------------------------------------------------
@@ -346,23 +327,11 @@ def append_reorg_entries(reorg_path: Path, root: Path, results: list["QuestionRe
 # UI
 # --------------------------------------------------------------------------
 
-BANNER = r"""
-[bold yellow]              ┌─────────────────────┐[/]
-[bold yellow]              │ [dim]▭▭▭▭▭▭▭▭▭▭▭▭▭[/] │[/]
-[bold yellow]              ├─────────────────────┤[/]
-[bold yellow]              │ [dim]▭▭▭▭▭▭▭▭▭▭▭▭▭[/] │[/]
-[bold yellow]              ├─────────────────────┤[/]
-[bold yellow]              │ [dim]▭▭▭▭▭▭▭▭▭▭▭▭▭[/] │  🔍[/]
-[bold yellow]              └─────────────────────┘[/]
-"""
-
-
 def print_banner(console: Console, root: Path, difficulty: str, num_questions: int,
                   max_depth: Optional[int], files_only: bool) -> None:
-    console.print(Align.center(Text.from_markup(BANNER)))
     console.print(
         Align.center(
-            Text("W H E R E ' S   T H A T   F I L E ? 🕵️", style="bold white on dark_magenta")
+            Text("W H E R E ' S   T H A T   F I L E ?", style="bold white on dark_magenta")
         )
     )
     console.print()
@@ -378,17 +347,16 @@ def print_banner(console: Console, root: Path, difficulty: str, num_questions: i
 
 
 def print_question_panel(console: Console, idx: int, total: int, candidate: Candidate, show_depth: bool) -> None:
-    icon = icon_for(candidate)
+    kind = "folder" if candidate.is_dir else "file"
 
     body = Text()
-    body.append("Where is that file/folder?", style="italic")
+    body.append(f"Where is that {kind}?", style="italic")
     body.append("\n\n")
 
     if show_depth:
         for _ in range(candidate.location_depth):
             body.append("?", style="bold dim")
             body.append("/", style="dim")
-    body.append(f"{icon} ", style="bold")
     body.append(candidate.name, style="bold white on grey23")
 
     panel = Panel(
@@ -513,7 +481,7 @@ def print_history_table(console: Console, records: list[dict], root: str) -> Non
 
 def build_arg_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="fs_quiz.py",
+        prog="fs-quiz.py",
         description="A quiz game: guess where a random file or folder lives.",
     )
     p.add_argument("root", help="Root directory to quiz on")

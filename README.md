@@ -1,4 +1,4 @@
-# 🕵️ fs-quiz — "Where's That File?"
+# fs-quiz — "Where's That File?"
 
 A terminal quiz game. It picks a random file or folder somewhere under a
 directory tree on your computer, shows you the name, and asks you to type
@@ -17,7 +17,7 @@ Needs Python 3.9+. Works on Linux (primary target) and macOS/Windows
 ## Play
 
 ```bash
-python3 fs_quiz.py /path/to/some/directory
+python3 fs-quiz.py /path/to/some/directory
 ```
 
 That's it — it picks 10 items (medium difficulty, the default) and starts
@@ -38,13 +38,14 @@ folder twice.
 
 ### The hint
 
-On easy and medium, the question shows how deep the item is nested as part
-of its "path" — one `?` per unknown folder:
+The question asks "Where is that file?" or "Where is that folder?"
+depending on which it is. On easy and medium, it also shows how deep the
+item is nested — one `?` per unknown folder:
 
 ```
-Where is that file/folder?
+Where is that file?
 
-?/?/📄 code.py
+?/?/code.py
 ```
 
 That item lives two folders down; you just don't know which ones yet. On
@@ -57,16 +58,16 @@ it does **not** change how deep the picked items tend to be (use
 `--max-depth` for that):
 
 ```bash
-python3 fs_quiz.py ~/projects -d easy     # 5 questions, shows the ?/?/ hint
-python3 fs_quiz.py ~/projects -d medium   # 10 questions, shows the ?/?/ hint (default)
-python3 fs_quiz.py ~/projects -d hard     # 10 questions, no hint
+python3 fs-quiz.py ~/projects -d easy     # 5 questions, shows the ?/?/ hint
+python3 fs-quiz.py ~/projects -d medium   # 10 questions, shows the ?/?/ hint (default)
+python3 fs-quiz.py ~/projects -d hard     # 10 questions, no hint
 ```
 
 ### Limiting depth
 
 ```bash
-python3 fs_quiz.py ~/projects -m 6      # shorthand
-python3 fs_quiz.py ~/projects --max-depth 6
+python3 fs-quiz.py ~/projects -m 6      # shorthand
+python3 fs-quiz.py ~/projects --max-depth 6
 ```
 
 Caps how many folder levels deep an answer's location can be (the root's
@@ -76,8 +77,8 @@ or to keep the quiz focused on the upper structure of a project.
 ### Files only
 
 ```bash
-python3 fs_quiz.py ~/projects -f
-python3 fs_quiz.py ~/projects --files-only
+python3 fs-quiz.py ~/projects -f
+python3 fs-quiz.py ~/projects --files-only
 ```
 
 Only asks about files — folders are still walked through to reach them, just
@@ -100,9 +101,9 @@ Dotfiles and dotfolders are skipped by default too, separately from both
 files.
 
 ```bash
-python3 fs_quiz.py ~/projects -e "*.log" -e "vendor" -e "tmp/*"
-python3 fs_quiz.py ~/projects --no-default-excludes   # skip both of the files above
-python3 fs_quiz.py ~/projects --include-hidden        # allow dotfiles/dotfolders
+python3 fs-quiz.py ~/projects -e "*.log" -e "vendor" -e "tmp/*"
+python3 fs-quiz.py ~/projects --no-default-excludes   # skip both of the files above
+python3 fs-quiz.py ~/projects --include-hidden        # allow dotfiles/dotfolders
 ```
 
 Patterns are shell-glob style (`fnmatch`) and are checked against both the
@@ -128,18 +129,18 @@ Whenever you don't get full marks, you're asked whether to flag that item
 
 ### Score log & history
 
-Every session is appended to `fs_quiz_history.jsonl`, kept right next to the
+Every session is appended to `fs-quiz-history.jsonl`, kept right next to the
 script (override with `--log-file`) — includes the difficulty, max depth,
 files-only flag, and a per-question breakdown. Check your track record for a
 given root any time:
 
 ```bash
-python3 fs_quiz.py ~/projects --history
+python3 fs-quiz.py ~/projects --history
 ```
 
 ### Reorganize list
 
-Anything you flag gets appended to `fs_quiz_reorganize.txt`, also kept next
+Anything you flag gets appended to `fs-quiz-reorganize.txt`, also kept next
 to the script (override with `--reorg-file`). It's plain text on purpose —
 one full path per line with a short comment — so you can open it in any
 editor, skim it, delete lines as you tidy things up, or move things around
@@ -148,13 +149,13 @@ by hand.
 ### Reproducible runs
 
 ```bash
-python3 fs_quiz.py ~/projects --seed 42
+python3 fs-quiz.py ~/projects --seed 42
 ```
 
 ## All options
 
 ```
-usage: fs_quiz.py [-h] [-d {easy,medium,hard}] [-e PATTERN] [-m N] [-f]
+usage: fs-quiz.py [-h] [-d {easy,medium,hard}] [-e PATTERN] [-m N] [-f]
                    [--no-default-excludes] [--include-hidden]
                    [--log-file LOG_FILE] [--reorg-file REORG_FILE]
                    [--seed SEED] [--history]
