@@ -323,7 +323,7 @@ def print_banner(console: Console, root: Path, difficulty: str, num_questions: i
                   max_depth: Optional[int], files_only: bool) -> None:
     console.print(
         Align.center(
-            Text("W H E R E ' S   T H A T   F I L E ? 🕵️", style="bold white on dark_magenta")
+            Text("W H E R E ' S   T H A T   F I L E ?", style="bold white on dark_magenta")
         )
     )
     console.print()
@@ -346,11 +346,10 @@ def print_question_panel(console: Console, idx: int, total: int, candidate: Cand
     body.append(f"Where is that {kind}?", style="italic")
     body.append("\n\n")
 
-    root_str = str(root)
-    body.append(root_str, style="cyan")
-    body.append("/", style="dim")
-
     if show_depth:
+        root_str = str(root)
+        body.append(root_str, style="cyan")
+        body.append("/", style="dim")
         for _ in range(candidate.location_depth):
             body.append("?", style="bold dim")
             body.append("/", style="dim")

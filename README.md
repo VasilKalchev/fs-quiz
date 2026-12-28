@@ -9,16 +9,8 @@ structure isn't as intuitive as you think.
 
 ## Install
 
-Since this is hosted on GitHub, grab a copy first:
-
-```bash
-git clone https://github.com/<your-username>/fs-quiz.git
-cd fs-quiz
-```
-
-(Or download the repo as a ZIP from GitHub and extract it.)
-
-Then install the dependencies:
+Download the repo as a ZIP from GitHub and extract it, then install the
+dependencies:
 
 ```bash
 pip install -r requirements.txt
@@ -44,25 +36,11 @@ a fair chance of being picked from, regardless of how many files it
 contains. Within a session the game also avoids repeating the exact same
 item or, where possible, the same folder twice.
 
-### The hint
-
-The question asks "Where is that file?" or "Where is that folder?" and
-shows the root directory followed by the item's path, with the folders in
-between replaced by question marks:
-
-```
-Where is that file?
-
-/home/username/my_files/?/?/?/filename.ext
-```
-
-On easy and medium, the number of `?` matches how many folders deep the
-item actually is. On hard, there's no `?` at all: just the root and the
-item.
-
 ### Difficulty
 
-Difficulty controls the number of questions and whether you get that hint.
+Difficulty controls the number of questions and whether you get a hint
+showing how deep the item is nested (the root directory followed by a
+`?` for each unknown folder, e.g. `/home/username/my_files/?/?/filename.ext`).
 It does not change how deep the picked items tend to be; use `--max-depth`
 for that.
 
